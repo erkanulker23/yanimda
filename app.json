@@ -1,17 +1,37 @@
 {
   "expo": {
-    "name": "yanimda-app",
+    "name": "Yanımda",
     "slug": "yanimda-app",
+    "description": "Yanımda helps people discover nearby events and join trusted groups for concerts, theatre, exhibitions, trips and city plans.",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
+    "scheme": "yanimda",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.yanimda.app",
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocationWhenInUseUsageDescription": "Yanımda yakınındaki etkinlikleri bulmak için konumunu kullanır.",
+        "NSLocationAlwaysUsageDescription": "Yanımda yakınındaki etkinlikleri bulmak için konumunu kullanır.",
+        "NSPhotoLibraryUsageDescription": "Yanımda profiline ve gönderilerine fotoğraf eklemene izin verir.",
+        "NSCameraUsageDescription": "Yanımda hikayelerinde ve gönderilerinde fotoğraf çekebilmeni sağlar."
+      }
     },
     "android": {
+      "package": "com.yanimda.app",
+      "versionCode": 1,
+      "permissions": [
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ],
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FAF7F2",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -19,6 +39,25 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-font",
+      "expo-location",
+      "expo-image-picker",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#FAF7F2"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "b5fd5842-04cb-44b0-a405-ba2d62445e98"
+      }
+    },
+    "owner": "erkanulker"
   }
 }
