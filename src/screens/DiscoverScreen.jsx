@@ -139,8 +139,8 @@ function CatChip({ emoji, label, active, onPress }) {
 function EventMap({ events, location, onOpenEvent, cat }) {
   const th = useTheme();
   const defaultRegion = {
-    latitude: location?.lat ?? 41.013,
-    longitude: location?.lon ?? 28.979,
+    latitude: 41.013,
+    longitude: 28.979,
     latitudeDelta: 0.22,
     longitudeDelta: 0.22,
   };
@@ -237,7 +237,7 @@ export default function DiscoverScreen({
       </View>
 
       {showMap ? (
-        <EventMap events={EVENTS} location={location} onOpenEvent={onOpenEvent} cat={cat} />
+        <EventMap events={events} location={location} onOpenEvent={onOpenEvent} cat={cat} />
       ) : (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 100 }}>
           {/* compact action row */}

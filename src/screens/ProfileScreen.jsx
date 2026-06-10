@@ -197,7 +197,7 @@ function SettingsSheet({ onClose, onOpenLanguage, onOpenAccount }) {
               style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, backgroundColor: th.surface2 }}>
               <Icon name={it.icon} size={18} color={th.text2} />
               <Text style={{ fontSize: 15, fontWeight: '600', color: th.text, flex: 1 }}>{it.label}</Text>
-              <Icon name="chevronRight" size={16} color={th.text3} />
+              <Icon name="chevR" size={16} color={th.text3} />
             </TouchableOpacity>
           ))}
         </View>

@@ -9,15 +9,15 @@ import { CAT, USERS } from '../data';
 const { width: SW, height: SH } = Dimensions.get('window');
 const PEOPLE = Object.values(USERS).filter(Boolean);
 
-function SwipeCard({ user, onLike, onPass, onViewProfile, isTop, stackIndex }) {
+function SwipeCard({ user, onLike, onPass, onViewProfile, isTop, stackIndex, cardHeight }) {
   const th = useTheme();
   const pan = useRef(new Animated.ValueXY()).current;
   const likeOpacity = pan.x.interpolate({ inputRange: [20, 80], outputRange: [0, 1], extrapolate: 'clamp' });
   const passOpacity = pan.x.interpolate({ inputRange: [-80, -20], outputRange: [1, 0], extrapolate: 'clamp' });
-  const rotate = pan.x.interpolate({ inputRange: [-200, 0, 200], outputRange: ['-14deg', '0deg', '14deg'], extrapolate: 'clamp' });
+  const rotate = pan.x.interpolate({ inputRange: [-200, 0, 200], outputRange: ['-12deg', '0deg', '12deg'], extrapolate: 'clamp' });
 
-  const SCALE = 1 - stackIndex * 0.05;
-  const OFFSET_Y = stackIndex * 14;
+  const SCALE = 1 - stackIndex * 0.04;
+  const OFFSET_Y = stackIndex * 12;
 
   const responder = PanResponder.create({
     onStartShouldSetPanResponder: () => isTop,
@@ -26,7 +26,7 @@ function SwipeCard({ user, onLike, onPass, onViewProfile, isTop, stackIndex }) {
     onPanResponderRelease: (_, { dx }) => {
       if (Math.abs(dx) > 90) {
         const dir = dx > 0 ? 1 : -1;
-        Animated.spring(pan, { toValue: { x: dir * SW * 1.5, y: dir * 80 }, useNativeDriver: false }).start(() => {
+        Animated.spring(pan, { toValue: { x: dir * SW * 1.5, y: dir * 60 }, useNativeDriver: false }).start(() => {
           dir > 0 ? onLike(user) : onPass(user);
         });
       } else {
@@ -35,7 +35,7 @@ function SwipeCard({ user, onLike, onPass, onViewProfile, isTop, stackIndex }) {
     },
   });
 
-  const shared = user.interests?.slice(0, 3) || ['konser', 'sergi'];
+  const shared = user.interests?.slice(0, 3) || [];
 
   return (
     <Animated.View
@@ -43,6 +43,7 @@ function SwipeCard({ user, onLike, onPass, onViewProfile, isTop, stackIndex }) {
       style={{
         position: 'absolute',
         width: '100%',
+        height: cardHeight,
         top: OFFSET_Y,
         transform: isTop
           ? [{ translateX: pan.x }, { translateY: pan.y }, { rotate }]
@@ -50,59 +51,64 @@ function SwipeCard({ user, onLike, onPass, onViewProfile, isTop, stackIndex }) {
         zIndex: 10 - stackIndex,
       }}
     >
-      <View style={{ borderRadius: 26, overflow: 'hidden', backgroundColor: th.surface, borderWidth: 1, borderColor: th.hair, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 24, elevation: 8 }}>
-        {/* Full avatar section */}
-        <View style={{ height: SH * 0.54, backgroundColor: `${th.primary}22`, alignItems: 'center', justifyContent: 'center' }}>
-          <Avatar name={user.name} seed={user.seed} size={SH * 0.18} />
+      <View style={{ flex: 1, borderRadius: 24, overflow: 'hidden', backgroundColor: `${th.primary}18` }}>
+        {/* full-screen avatar */}
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: `${th.primary}18` }}>
+          <Avatar name={user.name} seed={user.seed} size={SH * 0.22} />
           {user.verified && (
-            <View style={{ position: 'absolute', top: 16, right: 16, backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: 12, padding: 7 }}>
+            <View style={{ position: 'absolute', top: 18, right: 18, backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: 12, padding: 7 }}>
               <VerifiedDot size={18} />
             </View>
           )}
         </View>
 
-        {/* Like / Pass overlays */}
-        <Animated.View style={{ position: 'absolute', top: 40, left: 22, opacity: likeOpacity, transform: [{ rotate: '-20deg' }] }}>
-          <View style={{ borderWidth: 3.5, borderColor: '#22C55E', borderRadius: 10, paddingVertical: 5, paddingHorizontal: 16 }}>
-            <Text style={{ color: '#22C55E', fontWeight: '900', fontSize: 28, letterSpacing: 1 }}>EVET ❤️</Text>
+        {/* bottom gradient overlay with info */}
+        <LinearGradient
+          colors={['transparent', 'rgba(0,0,0,0.72)']}
+          style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: 22, paddingBottom: 28 }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontWeight: '800', fontSize: 28, color: '#fff', letterSpacing: -0.5, marginBottom: 2 }}>
+                {user.name.split(' ')[0]}, {user.age}
+              </Text>
+              <Stars value={user.rating} size={13} color="#fff" />
+            </View>
+            <TouchableOpacity onPress={() => onViewProfile(user)} activeOpacity={0.8}
+              style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="user" size={20} color="#fff" />
+            </TouchableOpacity>
           </View>
-        </Animated.View>
-        <Animated.View style={{ position: 'absolute', top: 40, right: 22, opacity: passOpacity, transform: [{ rotate: '20deg' }] }}>
-          <View style={{ borderWidth: 3.5, borderColor: '#E5484D', borderRadius: 10, paddingVertical: 5, paddingHorizontal: 16 }}>
-            <Text style={{ color: '#E5484D', fontWeight: '900', fontSize: 28, letterSpacing: 1 }}>GEÇTİM 💨</Text>
-          </View>
-        </Animated.View>
-
-        {/* Info section */}
-        <View style={{ padding: 20, paddingBottom: 22 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-            <Text style={{ fontWeight: '800', fontSize: 24, color: th.text, letterSpacing: -0.5 }}>
-              {user.name.split(' ')[0]}, {user.age}
+          {user.bio ? (
+            <Text style={{ fontSize: 14, color: 'rgba(255,255,255,0.82)', lineHeight: 20, marginBottom: 10 }} numberOfLines={2}>
+              {user.bio}
             </Text>
-            <Stars value={user.rating} size={14} />
-          </View>
-          <Text style={{ fontSize: 14, color: th.text2, lineHeight: 20, marginBottom: 12 }} numberOfLines={2}>
-            {user.bio || 'Yanımda üyesi'}
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 7, flexWrap: 'wrap' }}>
+          ) : null}
+          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
             {shared.map(id => {
               const cat = CAT[id];
               if (!cat) return null;
               return (
-                <View key={id} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: th.surface2, borderRadius: 999, paddingVertical: 5, paddingHorizontal: 10 }}>
-                  <Text style={{ fontSize: 13 }}>{cat.emoji}</Text>
-                  <Text style={{ fontSize: 12.5, fontWeight: '600', color: th.text2 }}>{cat.label.split(' ')[0]}</Text>
+                <View key={id} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 999, paddingVertical: 4, paddingHorizontal: 10 }}>
+                  <Text style={{ fontSize: 12 }}>{cat.emoji}</Text>
+                  <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#fff' }}>{cat.label.split(' ')[0]}</Text>
                 </View>
               );
             })}
           </View>
-          <TouchableOpacity onPress={() => onViewProfile(user)} activeOpacity={0.8}
-            style={{ marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 6, borderTopWidth: 1, borderTopColor: th.hair, paddingTop: 14 }}>
-            <Icon name="user" size={15} color={th.text2} />
-            <Text style={{ fontSize: 13.5, color: th.text2, fontWeight: '600' }}>Profili gör</Text>
-            <Icon name="chevR" size={14} color={th.text3} />
-          </TouchableOpacity>
-        </View>
+        </LinearGradient>
+
+        {/* EVET / GEÇTİM overlays */}
+        <Animated.View style={{ position: 'absolute', top: 48, left: 22, opacity: likeOpacity, transform: [{ rotate: '-20deg' }] }}>
+          <View style={{ borderWidth: 3.5, borderColor: '#22C55E', borderRadius: 10, paddingVertical: 5, paddingHorizontal: 16 }}>
+            <Text style={{ color: '#22C55E', fontWeight: '900', fontSize: 28, letterSpacing: 1 }}>EVET ❤️</Text>
+          </View>
+        </Animated.View>
+        <Animated.View style={{ position: 'absolute', top: 48, right: 22, opacity: passOpacity, transform: [{ rotate: '20deg' }] }}>
+          <View style={{ borderWidth: 3.5, borderColor: '#E5484D', borderRadius: 10, paddingVertical: 5, paddingHorizontal: 16 }}>
+            <Text style={{ color: '#E5484D', fontWeight: '900', fontSize: 28, letterSpacing: 1 }}>GEÇTİM 💨</Text>
+          </View>
+        </Animated.View>
       </View>
     </Animated.View>
   );
@@ -125,26 +131,16 @@ export default function MatchScreen({ onOpenProfile }) {
 
   const reset = () => { setDeck([...PEOPLE]); setMatches([]); };
 
-  const HEADER_H = insets.top + 56;
-  const BTN_ROW_H = 88 + insets.bottom;
-  const MATCHES_ROW_H = matches.length > 0 ? 72 : 0;
-  const CARD_AREA_H = SH - HEADER_H - BTN_ROW_H - MATCHES_ROW_H - 16;
+  // Tab bar is ~74px tall (paddingTop 10 + button 56 + paddingBottom 8) + insets.bottom
+  const TAB_BAR_H = 74 + insets.bottom;
+  const BTN_AREA = 88; // action buttons row height
+  const BTN_BOTTOM = TAB_BAR_H + 12; // buttons float above the tab bar
+  const CARD_H = SH - insets.top - TAB_BAR_H - BTN_AREA - 12;
 
   return (
-    <View style={{ flex: 1, backgroundColor: th.bg }}>
-      {/* Header */}
-      <View style={{ paddingTop: insets.top + 10, paddingHorizontal: 20, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={{ fontWeight: '800', fontSize: 28, color: th.primary, letterSpacing: -1 }}>Eşleş</Text>
-        {matches.length > 0 && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: 'rgba(229,72,77,0.10)', borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12 }}>
-            <Icon name="heart" size={15} color="#E5484D" fill="#E5484D" />
-            <Text style={{ fontWeight: '700', fontSize: 14, color: '#E5484D' }}>{matches.length} eşleşme</Text>
-          </View>
-        )}
-      </View>
-
+    <View style={{ flex: 1, backgroundColor: '#0a0a0a' }}>
       {deck.length === 0 ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 }}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40, backgroundColor: th.bg }}>
           <Text style={{ fontSize: 52, marginBottom: 18 }}>✨</Text>
           <Text style={{ fontWeight: '800', fontSize: 22, color: th.text, textAlign: 'center', marginBottom: 10 }}>Tüm profilleri gördün!</Text>
           <Text style={{ fontSize: 15.5, color: th.text2, textAlign: 'center', marginBottom: 28, lineHeight: 23 }}>
@@ -166,9 +162,9 @@ export default function MatchScreen({ onOpenProfile }) {
           </TouchableOpacity>
         </View>
       ) : (
-        <>
-          {/* Card stack area */}
-          <View style={{ height: CARD_AREA_H, marginHorizontal: 16, position: 'relative' }}>
+        <View style={{ flex: 1 }}>
+          {/* Card stack — fills almost full screen */}
+          <View style={{ position: 'absolute', top: insets.top + 4, left: 12, right: 12, height: CARD_H }}>
             {deck.slice(0, 3).map((user, i) => (
               <SwipeCard
                 key={user.key || user.name}
@@ -178,44 +174,38 @@ export default function MatchScreen({ onOpenProfile }) {
                 onViewProfile={u => onOpenProfile?.(u)}
                 isTop={i === 0}
                 stackIndex={i}
+                cardHeight={CARD_H - (i * 12)}
               />
             ))}
           </View>
 
-          {/* Action buttons */}
-          <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 20, paddingVertical: 14, paddingBottom: insets.bottom + 14 }}>
-            <TouchableOpacity onPress={() => deck[0] && handlePass(deck[0])} activeOpacity={0.8}
-              style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: th.surface, borderWidth: 1.5, borderColor: '#E5484D', alignItems: 'center', justifyContent: 'center', shadowColor: '#E5484D', shadowOpacity: 0.18, shadowRadius: 10, elevation: 4 }}>
-              <Icon name="x" size={28} color="#E5484D" />
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => deck[0] && handleLike(deck[0])} activeOpacity={0.8}
-              style={{ width: 74, height: 74, borderRadius: 37, backgroundColor: '#22C55E', alignItems: 'center', justifyContent: 'center', shadowColor: '#22C55E', shadowOpacity: 0.35, shadowRadius: 14, elevation: 6 }}>
-              <Icon name="heart" size={32} color="#fff" fill="#fff" />
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => deck[0] && onOpenProfile?.(deck[0])} activeOpacity={0.8}
-              style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: th.surface, borderWidth: 1.5, borderColor: th.primary, alignItems: 'center', justifyContent: 'center', shadowColor: th.primary, shadowOpacity: 0.18, shadowRadius: 10, elevation: 4 }}>
-              <Icon name="user" size={26} color={th.primary} />
-            </TouchableOpacity>
+          {/* Header overlay — floating on top of card */}
+          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: insets.top + 10, paddingHorizontal: 20, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ fontWeight: '800', fontSize: 26, color: '#fff', letterSpacing: -1, textShadowColor: 'rgba(0,0,0,0.4)', textShadowRadius: 8 }}>Eşleş</Text>
+            {matches.length > 0 && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(229,72,77,0.85)', borderRadius: 999, paddingVertical: 5, paddingHorizontal: 11 }}>
+                <Icon name="heart" size={13} color="#fff" fill="#fff" />
+                <Text style={{ fontWeight: '700', fontSize: 13, color: '#fff' }}>{matches.length}</Text>
+              </View>
+            )}
           </View>
 
-          {/* Recent matches */}
-          {matches.length > 0 && (
-            <View style={{ marginHorizontal: 16, marginBottom: insets.bottom + 6, backgroundColor: th.surface, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: th.hair, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Icon name="heart" size={16} color="#E5484D" fill="#E5484D" />
-              <Text style={{ fontWeight: '700', fontSize: 13.5, color: th.text, flex: 1 }} numberOfLines={1}>
-                Son: {matches[0].name.split(' ')[0]}
-              </Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                {matches.slice(0, 6).map((u, i) => (
-                  <TouchableOpacity key={i} onPress={() => onOpenProfile?.(u)} activeOpacity={0.85}
-                    style={{ borderRadius: 16, borderWidth: 2, borderColor: th.surface }}>
-                    <Avatar name={u.name} seed={u.seed} size={32} />
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-          )}
-        </>
+          {/* Action buttons — float above tab bar */}
+          <View style={{ position: 'absolute', bottom: BTN_BOTTOM, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 22 }}>
+            <TouchableOpacity onPress={() => deck[0] && handlePass(deck[0])} activeOpacity={0.8}
+              style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: 'rgba(255,255,255,0.92)', borderWidth: 1.5, borderColor: '#E5484D', alignItems: 'center', justifyContent: 'center', shadowColor: '#E5484D', shadowOpacity: 0.25, shadowRadius: 12, elevation: 6 }}>
+              <Icon name="x" size={26} color="#E5484D" />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => deck[0] && handleLike(deck[0])} activeOpacity={0.8}
+              style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: '#22C55E', alignItems: 'center', justifyContent: 'center', shadowColor: '#22C55E', shadowOpacity: 0.45, shadowRadius: 18, elevation: 8 }}>
+              <Icon name="heart" size={30} color="#fff" fill="#fff" />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => deck[0] && onOpenProfile?.(deck[0])} activeOpacity={0.8}
+              style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: 'rgba(255,255,255,0.92)', borderWidth: 1.5, borderColor: th.primary, alignItems: 'center', justifyContent: 'center', shadowColor: th.primary, shadowOpacity: 0.25, shadowRadius: 12, elevation: 6 }}>
+              <Icon name="user" size={24} color={th.primary} />
+            </TouchableOpacity>
+          </View>
+        </View>
       )}
     </View>
   );
