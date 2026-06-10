@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Animated, Image, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { StatusBar } from 'expo-status-bar';
@@ -22,7 +23,7 @@ import { CAT, EVENTS, INTERESTS, ME, NOTIFS, ROOMS, STORIES, TRIPS, USERS } from
 import { api } from './src/services/api';
 import { I18nProvider, LANGUAGES, useI18n } from './src/i18n';
 
-const DEFAULT_LOCATION = { city: 'İstanbul', district: 'Kadıköy', neighborhood: 'Caferağa Mah' };
+const DEFAULT_LOCATION = null;
 const DEFAULT_CAT_ID = INTERESTS[0]?.id || 'konser';
 
 function normalizeUser(user = {}, fallback = ME) {
@@ -46,8 +47,8 @@ function normalizeEvent(event = {}) {
     id: String(event.id || `remote-${event.title || Date.now()}`),
     cat,
     title: event.title || CAT[cat]?.label || 'Etkinlik',
-    venue: event.venue || event.area || DEFAULT_LOCATION.district,
-    area: event.area || DEFAULT_LOCATION.district,
+    venue: event.venue || event.area || '',
+    area: event.area || '',
     day: event.day || 'Bugün',
     time: event.time || '20:00',
     when: event.when || 'today',
@@ -298,6 +299,14 @@ function StoryViewer({ story, visible, onClose, onOpenProfile }) {
     <Modal visible={visible} animationType="fade" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: '#090807' }}>
         <Cover emoji={CAT[story.cat].emoji} tint={CAT[story.cat].tint} height="100%" label={null} style={{ flex: 1 }}>
+          {/* Full-screen like tap — rendered first so header stays on top */}
+          <TouchableOpacity onPress={like} activeOpacity={0.95} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 24, textAlign: 'center', paddingHorizontal: 28, textShadowColor: 'rgba(0,0,0,0.28)', textShadowRadius: 12 }}>{story.caption}</Text>
+            <Animated.View pointerEvents="none" style={{ position: 'absolute', transform: [{ scale }], opacity }}>
+              <Icon name="heart" size={112} color="#fff" fill="#fff" />
+            </Animated.View>
+          </TouchableOpacity>
+          {/* Header — rendered after so it's on top of the tap area */}
           <View style={{ position: 'absolute', top: 54, left: 18, right: 18, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <StoryRing size={48} color={CAT[story.cat].tint}><Avatar name={story.user.name} seed={story.user.seed} size={38} /></StoryRing>
             <TouchableOpacity onPress={() => onOpenProfile(story.user)} activeOpacity={0.85} style={{ flex: 1 }}>
@@ -311,12 +320,7 @@ function StoryViewer({ story, visible, onClose, onOpenProfile }) {
               <Icon name="x" size={20} color="#fff" />
             </TouchableOpacity>
           </View>
-          <TouchableOpacity onPress={like} activeOpacity={0.95} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 24, textAlign: 'center', paddingHorizontal: 28, textShadowColor: 'rgba(0,0,0,0.28)', textShadowRadius: 12 }}>{story.caption}</Text>
-            <Animated.View pointerEvents="none" style={{ position: 'absolute', transform: [{ scale }], opacity }}>
-              <Icon name="heart" size={112} color="#fff" fill="#fff" />
-            </Animated.View>
-          </TouchableOpacity>
+          {/* Bottom actions — also on top */}
           <View style={{ position: 'absolute', left: 18, right: 18, bottom: 42, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <TouchableOpacity onPress={like} activeOpacity={0.8} style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.38)', alignItems: 'center', justifyContent: 'center' }}>
               <Icon name="heart" size={25} color={liked ? '#FF4D67' : '#fff'} fill={liked ? '#FF4D67' : 'none'} />
@@ -354,6 +358,7 @@ function RoomComposer({ visible, onClose, onCreate }) {
 function RoomDetail({ room, onBack }) {
   const th = React.useContext(ThemeContext);
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
   const [joined, setJoined] = useState(false);
   const [muted, setMuted] = useState(true);
   const cat = CAT[room.cat];
@@ -380,7 +385,7 @@ function RoomDetail({ room, onBack }) {
             style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="arrowL" size={20} color="#fff" />
           </TouchableOpacity>
-          <Text style={{ flex: 1, fontSize: 17, fontWeight: '800', color: '#fff' }}>Sesli Oda</Text>
+          <Text style={{ flex: 1, fontSize: 17, fontWeight: '800', color: '#fff' }}>{t('room.title')}</Text>
           {room.live && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(229,72,77,0.25)', borderRadius: 999, paddingVertical: 5, paddingHorizontal: 10 }}>
               <Animated.View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#E5484D', transform: [{ scale: pulse }] }} />
@@ -409,7 +414,7 @@ function RoomDetail({ room, onBack }) {
       </LinearGradient>
 
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 120 }}>
-        <Text style={{ fontSize: 16, fontWeight: '800', color: 'rgba(255,255,255,0.7)', marginBottom: 18 }}>Konuşmacılar</Text>
+        <Text style={{ fontSize: 16, fontWeight: '800', color: 'rgba(255,255,255,0.7)', marginBottom: 18 }}>{t('room.speakers')}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 18 }}>
           {room.speakers.map((s, i) => (
             <View key={i} style={{ alignItems: 'center', gap: 8, width: 76 }}>
@@ -446,7 +451,7 @@ function RoomDetail({ room, onBack }) {
           style={{ flex: 1, height: 52, borderRadius: 16, backgroundColor: joined ? 'rgba(255,255,255,0.08)' : '#7C3AED', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
           <Icon name="volume" size={20} color={joined ? 'rgba(255,255,255,0.5)' : '#fff'} />
           <Text style={{ color: joined ? 'rgba(255,255,255,0.5)' : '#fff', fontWeight: '800', fontSize: 15 }}>
-            {joined ? 'Dinliyorsun' : 'Odaya Katıl'}
+            {joined ? t('room.listening') : t('room.join')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -494,17 +499,8 @@ function PublicProfile({ user, onBack, onMessage, onSafety }) {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState('posts');
 
-  const MOCK_POSTS = [
-    { id: 1, text: 'Dün gece muhteşem bir konsere gittim! Sahne enerjisi inanılmazdı 🎵', t: '2 sa', likes: 24, comments: 5 },
-    { id: 2, text: 'Yeni bir sergi keşfettim — modern sanat her zaman düşündürüyor beni 🎨', t: '1 gün', likes: 41, comments: 11 },
-    { id: 3, text: 'Bu hafta sonu kim tiyatroya gelmek ister? Güzel bir oyun bulduk!', t: '3 gün', likes: 17, comments: 28 },
-  ];
-
-  const MOCK_EVENTS = [
-    { id: 'e1', emoji: '🎭', title: 'Bir Delinin Hatıra Defteri', venue: 'Moda Sahnesi', date: 'Geçen Cuma' },
-    { id: 'e2', emoji: '🎵', title: 'Gaye Su Akyol Konseri', venue: 'Zorlu PSM', date: '2 hafta önce' },
-    { id: 'e3', emoji: '🖼️', title: 'Modern Sanat Sergisi', venue: 'İstanbul Modern', date: '1 ay önce' },
-  ];
+  const MOCK_POSTS = [];
+  const MOCK_EVENTS = [];
 
   const statBlock = (val, label) => (
     <View style={{ alignItems: 'center', flex: 1 }}>
@@ -532,9 +528,8 @@ function PublicProfile({ user, onBack, onMessage, onSafety }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18, marginBottom: 16 }}>
             <Avatar name={user.name} seed={user.seed} size={84} />
             <View style={{ flex: 1, flexDirection: 'row' }}>
-              {statBlock(user.events || 12, 'etkinlik')}
-              {statBlock('4.9k', 'takipçi')}
-              {statBlock(Math.floor((user.rating || 4.5) * 20), 'puan')}
+              {statBlock(user.events || 0, 'etkinlik')}
+              {statBlock(user.rating ? user.rating.toFixed(1) : '—', 'puan')}
             </View>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 4 }}>
@@ -881,7 +876,7 @@ const DELETE_REASONS = [
 function AccountPrivacySheet({ visible, onClose, onRequestDeletion }) {
   const th = React.useContext(ThemeContext);
   const { t } = useI18n();
-  const [step, setStep] = useState('main'); // 'main' | 'reason' | 'confirm' | 'done'
+  const [step, setStep] = useState('main'); // 'main' | 'reason' | 'confirm' | 'done' | 'error'
   const [reason, setReason] = useState(null);
 
   const reset = () => { setStep('main'); setReason(null); };
@@ -943,7 +938,7 @@ function AccountPrivacySheet({ visible, onClose, onRequestDeletion }) {
                 Tüm verilerini, eşleşmelerini ve geçmişini kalıcı olarak sileceğiz.
               </Text>
             </View>
-            <TouchableOpacity onPress={() => { setStep('done'); onRequestDeletion().catch(() => {}); }} activeOpacity={0.85}
+            <TouchableOpacity onPress={() => { onRequestDeletion().then(() => setStep('done')).catch(() => setStep('error')); }} activeOpacity={0.85}
               style={{ height: 54, borderRadius: 16, backgroundColor: '#E5484D', alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
               <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>Evet, hesabımı sil</Text>
             </TouchableOpacity>
@@ -961,19 +956,30 @@ function AccountPrivacySheet({ visible, onClose, onRequestDeletion }) {
             <Text style={{ color: th.text2, fontSize: 14, textAlign: 'center', lineHeight: 22 }}>{t('account.deleteDone')}</Text>
           </View>
         )}
+        {step === 'error' && (
+          <View style={{ borderRadius: 20, backgroundColor: 'rgba(229,72,77,0.1)', padding: 22, alignItems: 'center', marginTop: 8 }}>
+            <Text style={{ fontSize: 40, marginBottom: 10 }}>⚠️</Text>
+            <Text style={{ color: '#E5484D', fontWeight: '900', fontSize: 18, textAlign: 'center', marginBottom: 8 }}>Bir hata oluştu</Text>
+            <Text style={{ color: th.text2, fontSize: 14, textAlign: 'center', lineHeight: 22 }}>Lütfen daha sonra tekrar deneyin.</Text>
+            <TouchableOpacity onPress={() => setStep('confirm')} style={{ marginTop: 14 }}>
+              <Text style={{ color: th.primaryText, fontWeight: '700' }}>Tekrar Dene</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </ScrollView>
     </Sheet>
   );
 }
 
 function AppShell() {
-  const [booted, setBooted] = useState(false);
+  const [booted, setBooted] = useState(null);
   const [route, setRoute] = useState('discover');
   const [events, setEvents] = useState(EVENTS);
   const [rooms, setRooms] = useState(ROOMS);
   const [stories, setStories] = useState(STORIES);
   const [posts, setPosts] = useState([]);
   const [location, setLocation] = useState(DEFAULT_LOCATION);
+  const [locationLoading, setLocationLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
@@ -994,6 +1000,10 @@ function AppShell() {
   const [activeDM, setActiveDM] = useState(null);
 
   useEffect(() => {
+    AsyncStorage.getItem('onboarded').then(v => setBooted(!!v)).catch(() => setBooted(false));
+  }, []);
+
+  useEffect(() => {
     let alive = true;
 
     // Real GPS
@@ -1005,13 +1015,14 @@ function AppShell() {
           const [place] = await Location.reverseGeocodeAsync(coords);
           if (alive && place) {
             setLocation({
-              city: place.city || place.region || 'İstanbul',
-              district: place.district || place.subregion || 'Kadıköy',
+              city: place.city || place.region || '',
+              district: place.district || place.subregion || '',
               neighborhood: place.street || place.name || '',
             });
           }
         }
       } catch (_) {}
+      finally { if (alive) setLocationLoading(false); }
     })();
 
     const hydrate = async () => {
@@ -1049,7 +1060,7 @@ function AppShell() {
       cat: payload.cat,
       title: payload.title,
       venue: venue || payload.venue,
-      area: area || location.district,
+      area: area || location?.district || '',
       day: 'Bugün',
       time: '20:00',
       when: 'today',
@@ -1088,10 +1099,14 @@ function AppShell() {
 
   const joinEvent = (ev) => {
     const joined = Array.isArray(ev.joined) ? ev.joined : [];
-    const updated = normalizeEvent({ ...ev, joined: joined.some(u => u.name === ME.name) ? joined : [...joined, ME], wantCount: (ev.wantCount || 0) + 1 });
+    if (joined.some(u => u.name === ME.name)) return;
+    const updated = normalizeEvent({ ...ev, joined: [...joined, ME], wantCount: (ev.wantCount || 0) + 1 });
     setEvents(prev => prev.map(item => item.id === ev.id ? updated : item));
     setActiveEvent(updated);
-    api.joinEvent(ev.id).catch(() => {});
+    api.joinEvent(ev.id).catch(() => {
+      setEvents(prev => prev.map(item => item.id === ev.id ? ev : item));
+      setActiveEvent(ev);
+    });
   };
 
   const handleSafetyAction = async (type) => {
@@ -1153,8 +1168,9 @@ function AppShell() {
     />
   );
 
+  if (booted === null) return null;
   if (!booted) {
-    return <OnboardingScreen onDone={() => setBooted(true)} />;
+    return <OnboardingScreen onDone={() => { AsyncStorage.setItem('onboarded', '1').catch(() => {}); setBooted(true); }} />;
   }
 
   const showingDetail = Boolean(activeEvent || activeTrip || activeUser || activeRoom || activeChat || activeDM);
@@ -1168,7 +1184,7 @@ function AppShell() {
         <CreateScreen onClose={() => setCreateOpen(false)} onPublish={publishEvent} />
       </Modal>
       <SearchSheet visible={searchOpen} onClose={() => setSearchOpen(false)} events={events} trips={TRIPS} rooms={rooms} onOpenEvent={setActiveEvent} onOpenTrip={setActiveTrip} onOpenRoom={setActiveRoom} onOpenProfile={openProfile} />
-      <LocationSheet visible={locationOpen} value={location} onClose={() => setLocationOpen(false)} onSave={setLocation} />
+      <LocationSheet visible={locationOpen} value={location || { city: '', district: '', neighborhood: '' }} onClose={() => setLocationOpen(false)} onSave={setLocation} />
       <RoomComposer visible={roomComposerOpen} onClose={() => setRoomComposerOpen(false)} onCreate={createRoom} />
       <StoryComposer visible={storyComposerOpen} onClose={() => setStoryComposerOpen(false)} onCreate={createStory} />
       <InfoSheet visible={plusOpen} title="Yanımda+" body={t('plus.body')} icon="sparkle" onClose={() => setPlusOpen(false)} />
