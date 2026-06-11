@@ -1,11 +1,30 @@
 import React, { useRef, useState } from 'react';
-import { Dimensions, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Dimensions,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import { useTheme } from '../ThemeContext';
 import { Logo, PrimaryBtn, VerifiedDot, Icon } from '../components/ui';
 import { INTERESTS } from '../data';
 import * as ImagePicker from 'expo-image-picker';
+import {
+  signInWithGoogle,
+  signInWithApple,
+  sendPhoneOTP,
+  confirmPhoneOTP,
+} from '../services/auth';
 
 const { width } = Dimensions.get('window');
 
@@ -27,7 +46,15 @@ function ProgressDots({ step, total }) {
   return (
     <View style={{ flexDirection: 'row', gap: 7, alignItems: 'center' }}>
       {Array.from({ length: total }).map((_, i) => (
-        <View key={i} style={{ height: 6, borderRadius: 999, width: i === step ? 24 : 6, backgroundColor: i <= step ? th.primary : th.hairStrong }} />
+        <View
+          key={i}
+          style={{
+            height: 6,
+            borderRadius: 999,
+            width: i === step ? 24 : 6,
+            backgroundColor: i <= step ? th.primary : th.hairStrong,
+          }}
+        />
       ))}
     </View>
   );
@@ -39,14 +66,24 @@ function StepHeader({ title, sub, onBack, step }) {
   return (
     <View style={{ paddingTop: insets.top + 16, paddingHorizontal: 24 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 26 }}>
-        <TouchableOpacity onPress={onBack} activeOpacity={0.8}
-          style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: th.surface2, alignItems: 'center', justifyContent: 'center' }}>
+        <TouchableOpacity
+          onPress={onBack}
+          activeOpacity={0.8}
+          style={{
+            width: 40, height: 40, borderRadius: 12,
+            backgroundColor: th.surface2,
+            alignItems: 'center', justifyContent: 'center',
+          }}>
           <Icon name="arrowL" size={20} color={th.text} />
         </TouchableOpacity>
         <ProgressDots step={step - 1} total={3} />
       </View>
-      <Text style={{ fontWeight: '700', fontSize: 27, color: th.text, letterSpacing: -0.5, lineHeight: 32, marginBottom: 9 }}>{title}</Text>
-      {sub ? <Text style={{ fontSize: 15.5, color: th.text2, lineHeight: 22 }}>{sub}</Text> : null}
+      <Text style={{ fontWeight: '700', fontSize: 27, color: th.text, letterSpacing: -0.5, lineHeight: 32, marginBottom: 9 }}>
+        {title}
+      </Text>
+      {sub ? (
+        <Text style={{ fontSize: 15.5, color: th.text2, lineHeight: 22 }}>{sub}</Text>
+      ) : null}
     </View>
   );
 }
@@ -60,11 +97,20 @@ function CountryPickerModal({ visible, onClose, onSelect }) {
         <View style={{ backgroundColor: th.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 40 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 20 }}>
             <Text style={{ fontSize: 18, fontWeight: '800', color: th.text }}>Ülke Seç</Text>
-            <TouchableOpacity onPress={onClose}><Icon name="x" size={22} color={th.text2} /></TouchableOpacity>
+            <TouchableOpacity onPress={onClose}>
+              <Icon name="x" size={22} color={th.text2} />
+            </TouchableOpacity>
           </View>
           {COUNTRIES.map(c => (
-            <TouchableOpacity key={c.code} onPress={() => { onSelect(c); onClose(); }} activeOpacity={0.85}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: th.hair }}>
+            <TouchableOpacity
+              key={c.code}
+              onPress={() => { onSelect(c); onClose(); }}
+              activeOpacity={0.85}
+              style={{
+                flexDirection: 'row', alignItems: 'center', gap: 14,
+                paddingHorizontal: 20, paddingVertical: 14,
+                borderBottomWidth: 1, borderBottomColor: th.hair,
+              }}>
               <Text style={{ fontSize: 26 }}>{c.flag}</Text>
               <Text style={{ flex: 1, fontSize: 16, color: th.text, fontWeight: '600' }}>{c.name}</Text>
               <Text style={{ fontSize: 16, color: th.text2, fontWeight: '700' }}>{c.code}</Text>
@@ -76,22 +122,54 @@ function CountryPickerModal({ visible, onClose, onSelect }) {
   );
 }
 
+function SocialButton({ icon, label, onPress, loading, style }) {
+  const th = useTheme();
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.82}
+      disabled={loading}
+      style={[{
+        height: 56, borderRadius: 16, borderWidth: 1.5,
+        borderColor: th.hair, backgroundColor: th.surface,
+        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
+      }, style]}>
+      {loading
+        ? <ActivityIndicator color={th.text2} />
+        : (
+          <>
+            <Text style={{ fontSize: 22 }}>{icon}</Text>
+            <Text style={{ fontSize: 16, fontWeight: '700', color: th.text }}>{label}</Text>
+          </>
+        )}
+    </TouchableOpacity>
+  );
+}
+
 export default function OnboardingScreen({ onDone }) {
   const th = useTheme();
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState(0);
+  const [authLoading, setAuthLoading] = useState(null); // 'google' | 'apple' | null
+  const [authError, setAuthError] = useState('');
 
-  // Step 1 — phone
+  // Phone auth state
   const [country, setCountry] = useState(COUNTRIES[0]);
   const [showCountry, setShowCountry] = useState(false);
   const [phone, setPhone] = useState('');
   const [otpSent, setOtpSent] = useState(false);
-  const [otp, setOtp] = useState(['', '', '', '']);
-  const otpRefs = [useRef(null), useRef(null), useRef(null), useRef(null)];
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [confirmation, setConfirmation] = useState(null);
+  const [otp, setOtp] = useState(['', '', '', '', '', '']);
+  const otpRefs = [
+    useRef(null), useRef(null), useRef(null),
+    useRef(null), useRef(null), useRef(null),
+  ];
 
   // Step 2 — interests
   const [picked, setPicked] = useState(['konser', 'sergi']);
-  const togglePick = (id) => setPicked(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id]);
+  const togglePick = (id) =>
+    setPicked(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id]));
 
   // Step 3 — profile
   const [name, setName] = useState('');
@@ -100,16 +178,78 @@ export default function OnboardingScreen({ onDone }) {
   const [bio, setBio] = useState('');
   const [photoUri, setPhotoUri] = useState(null);
 
+  const handleGoogleSignIn = async () => {
+    setAuthError('');
+    setAuthLoading('google');
+    try {
+      await signInWithGoogle();
+      setStep(2);
+    } catch (e) {
+      if (e.code !== 'SIGN_IN_CANCELLED') {
+        setAuthError('Google ile giriş başarısız. Tekrar dene.');
+      }
+    } finally {
+      setAuthLoading(null);
+    }
+  };
+
+  const handleAppleSignIn = async () => {
+    setAuthError('');
+    setAuthLoading('apple');
+    try {
+      await signInWithApple();
+      setStep(2);
+    } catch (e) {
+      if (e.code !== 'ERR_REQUEST_CANCELED') {
+        setAuthError('Apple ile giriş başarısız. Tekrar dene.');
+      }
+    } finally {
+      setAuthLoading(null);
+    }
+  };
+
+  const handleSendOTP = async () => {
+    setAuthError('');
+    setOtpLoading(true);
+    try {
+      const fullPhone = `${country.code}${phone.replace(/\D/g, '')}`;
+      const conf = await sendPhoneOTP(fullPhone);
+      setConfirmation(conf);
+      setOtpSent(true);
+    } catch (e) {
+      setAuthError('SMS gönderilemedi. Numarayı kontrol et.');
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const handleVerifyOTP = async () => {
+    const code = otp.join('');
+    if (code.length < 6 || !confirmation) return;
+    setOtpLoading(true);
+    setAuthError('');
+    try {
+      await confirmPhoneOTP(confirmation, code);
+      setStep(2);
+    } catch (e) {
+      setAuthError('Kod yanlış veya süresi dolmuş. Tekrar dene.');
+      setOtp(['', '', '', '', '', '']);
+      otpRefs[0].current?.focus();
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
   const handleOtpChange = (val, idx) => {
     const digit = val.replace(/\D/g, '').slice(-1);
     const next = [...otp];
     next[idx] = digit;
     setOtp(next);
-    if (digit && idx < 3) {
+    if (digit && idx < 5) {
       otpRefs[idx + 1].current?.focus();
     }
-    if (next.every(d => d) && idx === 3) {
-      setTimeout(() => setStep(2), 300);
+    if (next.every(d => d) && idx === 5) {
+      setTimeout(() => handleVerifyOTP(), 200);
     }
   };
 
@@ -122,16 +262,23 @@ export default function OnboardingScreen({ onDone }) {
   const pickPhoto = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') return;
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: true, aspect: [1, 1], quality: 0.85 });
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.85,
+    });
     if (!result.canceled) setPhotoUri(result.assets[0].uri);
   };
 
-  // ── Welcome ───────────────────────────────────────────────────────
+  // ── Welcome ────────────────────────────────────────────────────────
   if (step === 0) {
     return (
       <View style={{ flex: 1, backgroundColor: th.bg }}>
-        <LinearGradient colors={[`${th.primary}33`, 'transparent']}
-          style={{ position: 'absolute', top: -120, right: -80, width: 320, height: 320, borderRadius: 160 }} />
+        <LinearGradient
+          colors={[`${th.primary}33`, 'transparent']}
+          style={{ position: 'absolute', top: -120, right: -80, width: 320, height: 320, borderRadius: 160 }}
+        />
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 24, paddingTop: insets.top }}>
           <Logo size={52} />
           <Text style={{ fontWeight: '700', fontSize: 34, color: th.text, marginTop: 26, letterSpacing: -0.8, lineHeight: 40 }}>
@@ -143,11 +290,45 @@ export default function OnboardingScreen({ onDone }) {
             Tiyatro, konser, sergi, kamp… Aynı gün müsait, aynı ilgiyi paylaşan insanlarla buluş.
           </Text>
         </View>
-        <View style={{ paddingHorizontal: 24, paddingBottom: insets.bottom + 24, gap: 12 }}>
-          <PrimaryBtn icon="user" onPress={() => setStep(1)}>Telefon numaranla başla</PrimaryBtn>
+
+        <View style={{ paddingHorizontal: 24, paddingBottom: insets.bottom + 28, gap: 12 }}>
+          {authError ? (
+            <View style={{ backgroundColor: 'rgba(229,72,77,0.1)', borderRadius: 12, padding: 12, marginBottom: 4 }}>
+              <Text style={{ color: '#E5484D', fontSize: 14, fontWeight: '600', textAlign: 'center' }}>{authError}</Text>
+            </View>
+          ) : null}
+
+          <SocialButton
+            icon="🇬"
+            label="Google ile devam et"
+            onPress={handleGoogleSignIn}
+            loading={authLoading === 'google'}
+          />
+
+          {Platform.OS === 'ios' && (
+            <AppleAuthentication.AppleAuthenticationButton
+              buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+              buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+              cornerRadius={16}
+              style={{ height: 56 }}
+              onPress={handleAppleSignIn}
+            />
+          )}
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 2 }}>
+            <View style={{ flex: 1, height: 1, backgroundColor: th.hair }} />
+            <Text style={{ color: th.text3, fontSize: 13, fontWeight: '600' }}>veya</Text>
+            <View style={{ flex: 1, height: 1, backgroundColor: th.hair }} />
+          </View>
+
+          <PrimaryBtn icon="user" onPress={() => setStep(1)}>
+            Telefon numaranla devam et
+          </PrimaryBtn>
+
           <TouchableOpacity onPress={() => setStep(1)} activeOpacity={0.7} style={{ padding: 10, alignItems: 'center' }}>
             <Text style={{ color: th.text2, fontSize: 15, fontWeight: '600' }}>
-              Zaten hesabın var mı? <Text style={{ color: th.primary }}>Giriş yap</Text>
+              Zaten hesabın var mı?{' '}
+              <Text style={{ color: th.primary }}>Giriş yap</Text>
             </Text>
           </TouchableOpacity>
         </View>
@@ -155,24 +336,57 @@ export default function OnboardingScreen({ onDone }) {
     );
   }
 
-  // ── Phone + OTP ───────────────────────────────────────────────────
+  // ── Phone + OTP ────────────────────────────────────────────────────
   if (step === 1) {
     const phoneValid = phone.replace(/\D/g, '').length >= 7;
     return (
       <View style={{ flex: 1, backgroundColor: th.bg }}>
-        <CountryPickerModal visible={showCountry} onClose={() => setShowCountry(false)} onSelect={setCountry} />
-        <StepHeader title="Numaranı doğrulayalım" sub="Güvenlik için telefon doğrulaması zorunlu. Numaran profilinde gösterilmez." onBack={() => setStep(0)} step={1} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-          <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 30 }} keyboardShouldPersistTaps="handled">
-            <Text style={{ fontSize: 13.5, fontWeight: '700', color: th.text2, marginBottom: 8 }}>Telefon numarası</Text>
+        <CountryPickerModal
+          visible={showCountry}
+          onClose={() => setShowCountry(false)}
+          onSelect={setCountry}
+        />
+        <StepHeader
+          title="Numaranı doğrulayalım"
+          sub="Güvenlik için telefon doğrulaması zorunlu. Numaran profilinde gösterilmez."
+          onBack={() => { setStep(0); setOtpSent(false); setConfirmation(null); setOtp(['', '', '', '', '', '']); setAuthError(''); }}
+          step={1}
+        />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={{ flex: 1 }}>
+          <ScrollView
+            contentContainerStyle={{ padding: 24, paddingTop: 30 }}
+            keyboardShouldPersistTaps="handled">
+
+            {authError ? (
+              <View style={{ backgroundColor: 'rgba(229,72,77,0.1)', borderRadius: 12, padding: 12, marginBottom: 16 }}>
+                <Text style={{ color: '#E5484D', fontSize: 14, fontWeight: '600', textAlign: 'center' }}>{authError}</Text>
+              </View>
+            ) : null}
+
+            <Text style={{ fontSize: 13.5, fontWeight: '700', color: th.text2, marginBottom: 8 }}>
+              Telefon numarası
+            </Text>
             <View style={{ flexDirection: 'row', gap: 10, marginBottom: 20 }}>
-              <TouchableOpacity onPress={() => setShowCountry(true)} activeOpacity={0.85}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: th.surfaceInput, borderRadius: 14, paddingHorizontal: 14, height: 56, borderWidth: 1.5, borderColor: th.hair }}>
+              <TouchableOpacity
+                onPress={() => setShowCountry(true)}
+                activeOpacity={0.85}
+                style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 6,
+                  backgroundColor: th.surfaceInput, borderRadius: 14,
+                  paddingHorizontal: 14, height: 56,
+                  borderWidth: 1.5, borderColor: th.hair,
+                }}>
                 <Text style={{ fontSize: 22 }}>{country.flag}</Text>
                 <Text style={{ fontSize: 15, fontWeight: '700', color: th.text }}>{country.code}</Text>
                 <Icon name="chevD" size={14} color={th.text3} />
               </TouchableOpacity>
-              <View style={{ flex: 1, backgroundColor: th.surfaceInput, borderRadius: 14, paddingHorizontal: 16, height: 56, justifyContent: 'center', borderWidth: 1.5, borderColor: th.hair }}>
+              <View style={{
+                flex: 1, backgroundColor: th.surfaceInput, borderRadius: 14,
+                paddingHorizontal: 16, height: 56, justifyContent: 'center',
+                borderWidth: 1.5, borderColor: th.hair,
+              }}>
                 <TextInput
                   value={phone}
                   onChangeText={setPhone}
@@ -181,20 +395,24 @@ export default function OnboardingScreen({ onDone }) {
                   keyboardType="phone-pad"
                   style={{ fontSize: 16, color: th.text, fontWeight: '600' }}
                   autoFocus
+                  editable={!otpSent}
                 />
               </View>
             </View>
 
             {!otpSent ? (
-              <PrimaryBtn icon="send" onPress={() => setOtpSent(true)} disabled={!phoneValid}>
-                Doğrulama kodu gönder
+              <PrimaryBtn
+                icon="send"
+                onPress={handleSendOTP}
+                disabled={!phoneValid || otpLoading}>
+                {otpLoading ? 'Gönderiliyor…' : 'Doğrulama kodu gönder'}
               </PrimaryBtn>
             ) : (
               <View>
                 <Text style={{ fontSize: 13.5, fontWeight: '700', color: th.text2, marginBottom: 12 }}>
-                  {country.code} {phone} numarasına gönderilen 4 haneli kod
+                  {country.code} {phone} numarasına gönderilen 6 haneli kod
                 </Text>
-                <View style={{ flexDirection: 'row', gap: 12, marginBottom: 20 }}>
+                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 20 }}>
                   {otp.map((d, i) => (
                     <TextInput
                       key={i}
@@ -205,10 +423,11 @@ export default function OnboardingScreen({ onDone }) {
                       keyboardType="number-pad"
                       maxLength={1}
                       selectTextOnFocus
+                      editable={!otpLoading}
                       style={{
-                        flex: 1, height: 70, borderRadius: 18, textAlign: 'center',
-                        fontSize: 30, fontWeight: '800', color: th.text,
-                        backgroundColor: th.surfaceInput,
+                        flex: 1, height: 64, borderRadius: 16,
+                        textAlign: 'center', fontSize: 26, fontWeight: '800',
+                        color: th.text, backgroundColor: th.surfaceInput,
                         borderWidth: 2, borderColor: d ? th.primary : th.hair,
                       }}
                     />
@@ -216,17 +435,23 @@ export default function OnboardingScreen({ onDone }) {
                 </View>
                 <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, marginBottom: 22 }}>
                   <Text style={{ fontSize: 13.5, color: th.text3 }}>Kodu almadın mı?</Text>
-                  <TouchableOpacity onPress={() => { setOtp(['', '', '', '']); setOtpSent(false); }} activeOpacity={0.8}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setOtp(['', '', '', '', '', '']);
+                      setOtpSent(false);
+                      setConfirmation(null);
+                      setAuthError('');
+                    }}
+                    activeOpacity={0.8}>
                     <Text style={{ fontSize: 13.5, color: th.primary, fontWeight: '700' }}>Tekrar gönder</Text>
                   </TouchableOpacity>
                 </View>
-                <PrimaryBtn icon="check" onPress={() => setStep(2)} disabled={!otp.every(d => d)}>
-                  Doğrula ve devam et
+                <PrimaryBtn
+                  icon="check"
+                  onPress={handleVerifyOTP}
+                  disabled={!otp.every(d => d) || otpLoading}>
+                  {otpLoading ? 'Doğrulanıyor…' : 'Doğrula ve devam et'}
                 </PrimaryBtn>
-                {/* Dev bypass */}
-                <TouchableOpacity onPress={() => setStep(2)} activeOpacity={0.7} style={{ marginTop: 16, alignItems: 'center', padding: 8 }}>
-                  <Text style={{ fontSize: 13, color: th.text3 }}>Test: kodu atla →</Text>
-                </TouchableOpacity>
               </View>
             )}
           </ScrollView>
@@ -235,54 +460,109 @@ export default function OnboardingScreen({ onDone }) {
     );
   }
 
-  // ── Interests ─────────────────────────────────────────────────────
+  // ── Interests ──────────────────────────────────────────────────────
   if (step === 2) {
     return (
       <View style={{ flex: 1, backgroundColor: th.bg }}>
-        <StepHeader title="Neleri seversin?" sub="En az 3 ilgi alanı seç. Sana en uygun grupları bunlara göre göstereceğiz." onBack={() => setStep(1)} step={2} />
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 22, paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
+        <StepHeader
+          title="Neleri seversin?"
+          sub="En az 3 ilgi alanı seç. Sana en uygun grupları bunlara göre göstereceğiz."
+          onBack={() => setStep(1)}
+          step={2}
+        />
+        <ScrollView
+          contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 22, paddingBottom: 120 }}
+          showsVerticalScrollIndicator={false}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 11 }}>
             {INTERESTS.map(it => {
               const on = picked.includes(it.id);
               return (
-                <TouchableOpacity key={it.id} onPress={() => togglePick(it.id)} activeOpacity={0.8}
-                  style={{ width: (width - 48 - 11) / 2, padding: 16, borderRadius: 18, backgroundColor: on ? th.primarySoft : th.surface, borderWidth: 2, borderColor: on ? th.primary : th.hair, minHeight: 92, justifyContent: 'space-between' }}>
+                <TouchableOpacity
+                  key={it.id}
+                  onPress={() => togglePick(it.id)}
+                  activeOpacity={0.8}
+                  style={{
+                    width: (width - 48 - 11) / 2,
+                    padding: 16, borderRadius: 18,
+                    backgroundColor: on ? th.primarySoft : th.surface,
+                    borderWidth: 2, borderColor: on ? th.primary : th.hair,
+                    minHeight: 92, justifyContent: 'space-between',
+                  }}>
                   <Text style={{ fontSize: 30 }}>{it.emoji}</Text>
-                  <Text style={{ fontSize: 14.5, fontWeight: '700', color: on ? th.primaryText : th.text, lineHeight: 18 }}>{it.label}</Text>
-                  {on && <View style={{ position: 'absolute', top: 12, right: 12 }}><VerifiedDot size={20} /></View>}
+                  <Text style={{ fontSize: 14.5, fontWeight: '700', color: on ? th.primaryText : th.text, lineHeight: 18 }}>
+                    {it.label}
+                  </Text>
+                  {on && (
+                    <View style={{ position: 'absolute', top: 12, right: 12 }}>
+                      <VerifiedDot size={20} />
+                    </View>
+                  )}
                 </TouchableOpacity>
               );
             })}
           </View>
         </ScrollView>
-        <View style={{ paddingHorizontal: 24, paddingBottom: insets.bottom + 16, paddingTop: 12, backgroundColor: th.bg, borderTopWidth: 1, borderTopColor: th.hair }}>
+        <View style={{
+          paddingHorizontal: 24, paddingBottom: insets.bottom + 16,
+          paddingTop: 12, backgroundColor: th.bg,
+          borderTopWidth: 1, borderTopColor: th.hair,
+        }}>
           <PrimaryBtn disabled={picked.length < 3} onPress={() => setStep(3)}>
-            {picked.length < 3 ? `${3 - picked.length} seçim daha gerekli` : `Devam et · ${picked.length} seçildi`}
+            {picked.length < 3
+              ? `${3 - picked.length} seçim daha gerekli`
+              : `Devam et · ${picked.length} seçildi`}
           </PrimaryBtn>
         </View>
       </View>
     );
   }
 
-  // ── Profile Setup ─────────────────────────────────────────────────
-  const inp = { backgroundColor: th.surfaceInput, borderRadius: 14, paddingHorizontal: 16, height: 54, borderWidth: 1.5, borderColor: th.hair, fontSize: 16, color: th.text, fontWeight: '600', marginBottom: 16 };
+  // ── Profile Setup ──────────────────────────────────────────────────
+  const inp = {
+    backgroundColor: th.surfaceInput, borderRadius: 14,
+    paddingHorizontal: 16, height: 54,
+    borderWidth: 1.5, borderColor: th.hair,
+    fontSize: 16, color: th.text, fontWeight: '600', marginBottom: 16,
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: th.bg }}>
-      <StepHeader title="Kendini tanıt" sub="Kısa bir tanıtım güven oluşturur — herkes seni daha rahat gruba alır." onBack={() => setStep(2)} step={3} />
+      <StepHeader
+        title="Kendini tanıt"
+        sub="Kısa bir tanıtım güven oluşturur — herkes seni daha rahat gruba alır."
+        onBack={() => setStep(2)}
+        step={3}
+      />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 120 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          {/* Photo */}
+        <ScrollView
+          contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 120 }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+
           <View style={{ alignItems: 'center', marginBottom: 28 }}>
             <TouchableOpacity onPress={pickPhoto} activeOpacity={0.8}>
-              <View style={{ width: 104, height: 104, borderRadius: 52, backgroundColor: photoUri ? 'transparent' : th.surface2, borderWidth: 2, borderColor: th.hairStrong, borderStyle: photoUri ? 'solid' : 'dashed', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+              <View style={{
+                width: 104, height: 104, borderRadius: 52,
+                backgroundColor: photoUri ? 'transparent' : th.surface2,
+                borderWidth: 2, borderColor: th.hairStrong,
+                borderStyle: photoUri ? 'solid' : 'dashed',
+                alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+              }}>
                 <Icon name="camera" size={34} color={th.text3} />
               </View>
-              <View style={{ position: 'absolute', bottom: 2, right: 2, width: 34, height: 34, borderRadius: 17, backgroundColor: th.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: th.bg }}>
+              <View style={{
+                position: 'absolute', bottom: 2, right: 2,
+                width: 34, height: 34, borderRadius: 17,
+                backgroundColor: th.primary,
+                alignItems: 'center', justifyContent: 'center',
+                borderWidth: 3, borderColor: th.bg,
+              }}>
                 <Icon name="plus" size={18} color="#fff" stroke={2.6} />
               </View>
             </TouchableOpacity>
-            <Text style={{ fontSize: 12.5, color: th.text3, marginTop: 10 }}>Fotoğraf ekle (isteğe bağlı)</Text>
+            <Text style={{ fontSize: 12.5, color: th.text3, marginTop: 10 }}>
+              Fotoğraf ekle (isteğe bağlı)
+            </Text>
           </View>
 
           <Text style={{ fontSize: 13.5, fontWeight: '700', color: th.text2, marginBottom: 8 }}>Adın</Text>
@@ -313,7 +593,8 @@ export default function OnboardingScreen({ onDone }) {
           />
 
           <Text style={{ fontSize: 13.5, fontWeight: '700', color: th.text2, marginBottom: 8 }}>
-            Kendini tanıt <Text style={{ color: th.text3, fontWeight: '500' }}>(maks. 150)</Text>
+            Kendini tanıt{' '}
+            <Text style={{ color: th.text3, fontWeight: '500' }}>(maks. 150)</Text>
           </Text>
           <TextInput
             value={bio}
@@ -324,10 +605,16 @@ export default function OnboardingScreen({ onDone }) {
             numberOfLines={3}
             style={[inp, { height: 100, paddingTop: 14, textAlignVertical: 'top' }]}
           />
-          <Text style={{ fontSize: 12, color: th.text3, marginTop: -10, marginBottom: 16 }}>{bio.length} / 150</Text>
+          <Text style={{ fontSize: 12, color: th.text3, marginTop: -10, marginBottom: 16 }}>
+            {bio.length} / 150
+          </Text>
         </ScrollView>
       </KeyboardAvoidingView>
-      <View style={{ paddingHorizontal: 24, paddingBottom: insets.bottom + 16, paddingTop: 12, backgroundColor: th.bg, borderTopWidth: 1, borderTopColor: th.hair }}>
+      <View style={{
+        paddingHorizontal: 24, paddingBottom: insets.bottom + 16,
+        paddingTop: 12, backgroundColor: th.bg,
+        borderTopWidth: 1, borderTopColor: th.hair,
+      }}>
         <PrimaryBtn icon="sparkle" disabled={!name.trim()} onPress={onDone}>
           Yanımda'ya başla
         </PrimaryBtn>

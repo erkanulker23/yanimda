@@ -1,0 +1,5 @@
+{
+  "buildCommand": "EXPO_PLATFORM=web npx expo export --platform web --output-dir dist/web",
+  "outputDirectory": "dist/web",
+  "framework": null
+}

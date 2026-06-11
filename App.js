@@ -21,6 +21,7 @@ import { ChatsList, DMChat, GroupChat } from './src/screens/ChatsScreen';
 import { Avatar, Cover, Icon, PrimaryBtn, Stars, StoryRing, Tag, VerifiedDot } from './src/components/ui';
 import { CAT, EVENTS, INTERESTS, ME, NOTIFS, ROOMS, STORIES, TRIPS, USERS } from './src/data';
 import { api } from './src/services/api';
+import { onAuthStateChanged } from './src/services/auth';
 import { I18nProvider, LANGUAGES, useI18n } from './src/i18n';
 
 const DEFAULT_LOCATION = null;
@@ -1000,7 +1001,16 @@ function AppShell() {
   const [activeDM, setActiveDM] = useState(null);
 
   useEffect(() => {
-    AsyncStorage.getItem('onboarded').then(v => setBooted(!!v)).catch(() => setBooted(false));
+    const unsubscribe = onAuthStateChanged(async (user) => {
+      if (!user) { setBooted(false); return; }
+      try {
+        const v = await AsyncStorage.getItem('onboarded');
+        setBooted(!!v);
+      } catch {
+        setBooted(false);
+      }
+    });
+    return unsubscribe;
   }, []);
 
   useEffect(() => {
