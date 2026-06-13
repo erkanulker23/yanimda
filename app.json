@@ -47,14 +47,6 @@
       "expo-location",
       "expo-image-picker",
       "expo-apple-authentication",
-      "@react-native-firebase/app",
-      "@react-native-firebase/auth",
-      [
-        "@react-native-google-signin/google-signin",
-        {
-          "iosUrlScheme": "REPLACE_WITH_REVERSED_CLIENT_ID"
-        }
-      ],
       [
         "expo-splash-screen",
         {

@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as AppleAuthentication from 'expo-apple-authentication';
 import { useTheme } from '../ThemeContext';
 import { Logo, PrimaryBtn, VerifiedDot, Icon } from '../components/ui';
 import { INTERESTS } from '../data';
@@ -217,7 +216,7 @@ export default function OnboardingScreen({ onDone }) {
       setConfirmation(conf);
       setOtpSent(true);
     } catch (e) {
-      setAuthError('SMS gönderilemedi. Numarayı kontrol et.');
+      setAuthError('SMS gönderilemedi — Firebase henüz kurulmadı.');
     } finally {
       setOtpLoading(false);
     }
@@ -273,21 +272,44 @@ export default function OnboardingScreen({ onDone }) {
 
   // ── Welcome ────────────────────────────────────────────────────────
   if (step === 0) {
+    const heroRows = [
+      [{ e: '🎭', l: 'Tiyatro' }, { e: '🎵', l: 'Konser' }, { e: '🖼️', l: 'Sergi' }],
+      [{ e: '⛺', l: 'Kamp' }, { e: '🎬', l: 'Sinema' }, { e: '🏃', l: 'Spor' }],
+      [{ e: '🍕', l: 'Yemek' }, { e: '🎨', l: 'Atölye' }, { e: '📚', l: 'Kitap' }],
+    ];
     return (
       <View style={{ flex: 1, backgroundColor: th.bg }}>
+        {/* Hero mosaic */}
         <LinearGradient
-          colors={[`${th.primary}33`, 'transparent']}
-          style={{ position: 'absolute', top: -120, right: -80, width: 320, height: 320, borderRadius: 160 }}
-        />
-        <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 24, paddingTop: insets.top }}>
-          <Logo size={52} />
-          <Text style={{ fontWeight: '700', fontSize: 34, color: th.text, marginTop: 26, letterSpacing: -0.8, lineHeight: 40 }}>
+          colors={['#FF6B35', '#FF9A6C', '#FFD4B8']}
+          style={{ paddingTop: insets.top + 28, paddingBottom: 32, gap: 12 }}
+        >
+          {heroRows.map((row, i) => (
+            <View key={i} style={{ flexDirection: 'row', justifyContent: 'center', gap: 10, marginLeft: i === 1 ? 24 : i === 2 ? -16 : 0 }}>
+              {row.map(({ e, l }) => (
+                <View key={l} style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 6,
+                  backgroundColor: 'rgba(255,255,255,0.22)',
+                  borderWidth: 1, borderColor: 'rgba(255,255,255,0.38)',
+                  paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999,
+                }}>
+                  <Text style={{ fontSize: 17 }}>{e}</Text>
+                  <Text style={{ color: '#fff', fontWeight: '600', fontSize: 14 }}>{l}</Text>
+                </View>
+              ))}
+            </View>
+          ))}
+        </LinearGradient>
+
+        <View style={{ paddingHorizontal: 24, paddingTop: 28 }}>
+          <Logo size={44} />
+          <Text style={{ fontWeight: '700', fontSize: 32, color: th.text, marginTop: 18, letterSpacing: -0.8, lineHeight: 40 }}>
             Yalnız gitme.{'\n'}Yanında{' '}
             <Text style={{ color: th.primary }}>biri</Text>
             {' '}olsun.
           </Text>
-          <Text style={{ fontSize: 17, lineHeight: 26, color: th.text2, marginTop: 16 }}>
-            Tiyatro, konser, sergi, kamp… Aynı gün müsait, aynı ilgiyi paylaşan insanlarla buluş.
+          <Text style={{ fontSize: 16, lineHeight: 24, color: th.text2, marginTop: 12 }}>
+            Aynı gün müsait, aynı ilgiyi paylaşan insanlarla buluş.
           </Text>
         </View>
 
@@ -306,13 +328,12 @@ export default function OnboardingScreen({ onDone }) {
           />
 
           {Platform.OS === 'ios' && (
-            <AppleAuthentication.AppleAuthenticationButton
-              buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-              buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-              cornerRadius={16}
-              style={{ height: 56 }}
-              onPress={handleAppleSignIn}
-            />
+            <TouchableOpacity onPress={handleAppleSignIn} activeOpacity={0.82} disabled={authLoading === 'apple'}
+              style={{ height: 56, borderRadius: 16, backgroundColor: '#000', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+              {authLoading === 'apple'
+                ? <ActivityIndicator color="#fff" />
+                : <><Text style={{ fontSize: 20 }}>🍎</Text><Text style={{ fontSize: 16, fontWeight: '700', color: '#fff' }}>Apple ile devam et</Text></>}
+            </TouchableOpacity>
           )}
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 2 }}>
@@ -325,12 +346,6 @@ export default function OnboardingScreen({ onDone }) {
             Telefon numaranla devam et
           </PrimaryBtn>
 
-          <TouchableOpacity onPress={() => setStep(1)} activeOpacity={0.7} style={{ padding: 10, alignItems: 'center' }}>
-            <Text style={{ color: th.text2, fontSize: 15, fontWeight: '600' }}>
-              Zaten hesabın var mı?{' '}
-              <Text style={{ color: th.primary }}>Giriş yap</Text>
-            </Text>
-          </TouchableOpacity>
         </View>
       </View>
     );
@@ -360,8 +375,14 @@ export default function OnboardingScreen({ onDone }) {
             keyboardShouldPersistTaps="handled">
 
             {authError ? (
-              <View style={{ backgroundColor: 'rgba(229,72,77,0.1)', borderRadius: 12, padding: 12, marginBottom: 16 }}>
-                <Text style={{ color: '#E5484D', fontSize: 14, fontWeight: '600', textAlign: 'center' }}>{authError}</Text>
+              <View style={{ marginBottom: 16 }}>
+                <View style={{ backgroundColor: 'rgba(229,72,77,0.1)', borderRadius: 12, padding: 12, marginBottom: 8 }}>
+                  <Text style={{ color: '#E5484D', fontSize: 14, fontWeight: '600', textAlign: 'center' }}>{authError}</Text>
+                </View>
+                <TouchableOpacity onPress={() => setStep(2)} activeOpacity={0.8}
+                  style={{ height: 44, borderRadius: 12, borderWidth: 1, borderColor: th.hair, alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ fontSize: 14, color: th.text2 }}>Test için Firebase'i atla →</Text>
+                </TouchableOpacity>
               </View>
             ) : null}
 

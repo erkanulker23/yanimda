@@ -1003,6 +1003,7 @@ function AppShell() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(async (user) => {
       if (!user) { setBooted(false); return; }
+      if (user.isAnonymous) { setBooted(true); return; }
       try {
         const v = await AsyncStorage.getItem('onboarded');
         setBooted(!!v);

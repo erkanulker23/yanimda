@@ -1,56 +1,33 @@
-import auth from '@react-native-firebase/auth';
-import { GoogleSignin } from '@react-native-google-signin/google-signin';
-import * as AppleAuthentication from 'expo-apple-authentication';
-import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
 
-GoogleSignin.configure({
-  webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
-});
+// Stub auth — works without Firebase config.
+// Replace with real Firebase implementation once .env is configured.
 
-export const firebaseAuth = auth;
+let _callback = null;
 
-export const onAuthStateChanged = (callback) => auth().onAuthStateChanged(callback);
-export const getCurrentUser = () => auth().currentUser;
-export const logout = () => auth().signOut();
+export const firebaseAuth = null;
+
+export const onAuthStateChanged = (callback) => {
+  _callback = callback;
+  // Provide a guest user so App.js boots past the auth gate
+  setTimeout(() => callback({ uid: 'guest', isAnonymous: true }), 0);
+  return () => { _callback = null; };
+};
+
+export const getCurrentUser = () => ({ uid: 'guest', isAnonymous: true });
+export const logout = async () => { _callback?.(null); };
 
 export async function signInWithGoogle() {
-  await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-  const signInResult = await GoogleSignin.signIn();
-  const idToken = signInResult.data?.idToken ?? signInResult.idToken;
-  const credential = auth.GoogleAuthProvider.credential(idToken);
-  return auth().signInWithCredential(credential);
+  throw new Error('Google Sign-In requires Firebase config in .env');
 }
-
 export async function signInWithApple() {
-  const rawNonce = Math.random().toString(36).substring(2, 18);
-  const hashedNonce = await Crypto.digestStringAsync(
-    Crypto.CryptoDigestAlgorithm.SHA256,
-    rawNonce
-  );
-
-  const appleCredential = await AppleAuthentication.signInAsync({
-    requestedScopes: [
-      AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
-      AppleAuthentication.AppleAuthenticationScope.EMAIL,
-    ],
-    nonce: hashedNonce,
-  });
-
-  const credential = auth.AppleAuthProvider.credential(
-    appleCredential.identityToken,
-    rawNonce
-  );
-  return auth().signInWithCredential(credential);
+  throw new Error('Apple Sign-In requires Firebase config in .env');
+}
+export async function sendPhoneOTP() {
+  throw new Error('Phone auth requires Firebase config in .env');
+}
+export async function confirmPhoneOTP() {
+  throw new Error('Phone auth requires Firebase config in .env');
 }
 
-export async function sendPhoneOTP(phoneNumber) {
-  return auth().signInWithPhoneNumber(phoneNumber);
-}
-
-export async function confirmPhoneOTP(confirmation, code) {
-  return confirmation.confirm(code);
-}
-
-export const isAppleAvailable =
-  Platform.OS === 'ios' && AppleAuthentication.isAvailableAsync;
+export const isAppleAvailable = Platform.OS === 'ios';
